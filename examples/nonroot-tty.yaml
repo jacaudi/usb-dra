@@ -1,0 +1,70 @@
+# A non-root pod opening its RAK4631's tty. The claim's DeviceNodeConfig makes every node the
+# device injects owned by 1000:1000 with mode 0660; without it the pod sees the host's
+# root-owned 0600 node and gets EACCES. Needs the rak4631 class from examples/values.yaml.
+#
+#   kubectl apply -n <namespace> -f examples/nonroot-tty.yaml
+#   kubectl wait -n <namespace> --for=jsonpath='{.status.phase}'=Succeeded pod/nonroot-tty-check --timeout=2m
+#   kubectl logs -n <namespace> nonroot-tty-check
+#
+# Expected log: uid=1000 gid=1000, "crw-rw---- 1 1000 1000 ... /dev/dra/lora/tty0",
+# "open rw: ok". Clean up with kubectl delete -n <namespace> -f examples/nonroot-tty.yaml.
+apiVersion: resource.k8s.io/v1
+kind: ResourceClaim
+metadata:
+  name: nonroot-tty-lora
+spec:
+  devices:
+    requests:
+      - name: lora
+        exactly:
+          deviceClassName: rak4631.usb.jacaudi.dev
+          allocationMode: ExactCount
+          count: 1
+    config:
+      - requests:
+          - lora
+        opaque:
+          driver: usb.jacaudi.dev
+          parameters:
+            apiVersion: usb.jacaudi.dev/v1alpha1
+            kind: DeviceNodeConfig
+            uid: 1000
+            gid: 1000
+            fileMode: 0660 # YAML 1.1 octal, as Kubernetes parses it; 432 in JSON
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: nonroot-tty-check
+spec:
+  restartPolicy: Never
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+  resourceClaims:
+    - name: lora
+      resourceClaimName: nonroot-tty-lora
+  containers:
+    - name: check
+      image: busybox:1.37
+      # stty -F opens the node read-only and non-blocking; the open-rw step opens it read-write
+      # under a timeout, because a serial open can wait for carrier.
+      command:
+        - sh
+        - -c
+        - |
+          id
+          ls -l /dev/dra/lora/tty0 || exit 1
+          stty -F /dev/dra/lora/tty0 >/dev/null || { echo "open ro: FAILED"; exit 1; }
+          echo "open ro: ok"
+          timeout 5 sh -c 'exec 3<>/dev/dra/lora/tty0' || { echo "open rw: FAILED"; exit 1; }
+          echo "open rw: ok"
+      resources:
+        claims:
+          - name: lora
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+            - ALL

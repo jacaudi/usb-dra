@@ -34,6 +34,11 @@ deviceClasses:
       - "2838"
       - "2832"
   rak4631:
+    # Optional: owner and mode of every node a device of this class injects, for
+    # non-root pods; a claim's own config overrides it. See the README, "Non-root pods".
+    # config:
+    #   gid: 1000
+    #   fileMode: 0660
     vendor: "239a"
     products:
       - "8029"
