@@ -16,9 +16,12 @@ CDI spec:
   that request. A RAK4631 claimed by a request named `lora` appears at
   `/dev/dra/lora/tty0`.
 
-Device nodes carry only a host path, a container path and `rw` permissions.
-Major, minor, UID, GID and file mode are left for the runtime to fill from the
-host node, which keeps injection correct across re-enumeration.
+Device nodes carry a host path, a container path and `rw` permissions. Major
+and minor are left for the runtime to fill from the host node, which keeps
+injection correct across re-enumeration. UID, GID and file mode are left to the
+runtime too (containerd 2.2 keeps the host node's), unless a `DeviceNodeConfig`
+sets them for every node of the device, aliases included; see
+[Non-root pods](../README.md#non-root-pods-device-owner-and-mode).
 
 ## Environment variables
 

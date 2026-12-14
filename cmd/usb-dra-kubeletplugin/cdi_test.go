@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -11,6 +12,8 @@ import (
 	"sigs.k8s.io/yaml"
 	cdiapi "tags.cncf.io/container-device-interface/pkg/cdi"
 	cdispec "tags.cncf.io/container-device-interface/specs-go"
+
+	"github.com/jacaudi/usb-dra/internal/usb"
 )
 
 const testClaimUID = "5f4ebd22-3fc4-45f9-a00c-1c5c6b6b6792"
@@ -234,4 +237,77 @@ func TestAssignAliases(t *testing.T) {
 			t.Errorf("device %s Aliases = %#v, want %#v", dev.DeviceName, dev.Aliases, want[i])
 		}
 	}
+}
+
+func TestWriteClaimSpecWithDeviceNodeConfig(t *testing.T) {
+	dir := t.TempDir()
+	h, err := newCDIHandler(dir, "usb.jacaudi.dev")
+	if err != nil {
+		t.Fatalf("newCDIHandler: %v", err)
+	}
+
+	devices := []preparedDevice{
+		{
+			DeviceName: "usb-239a-8029-fd14948954cd1f4f",
+			DevNode:    "/dev/bus/usb/005/002",
+			TTYs:       []string{"/dev/ttyACM0"},
+			Aliases:    []string{"/dev/dra/lora/tty0"},
+			Requests:   []string{"lora"},
+			Node:       usb.DeviceNodeConfig{UID: new(uint32(1000)), GID: new(uint32(1000)), FileMode: new(os.FileMode(0o660))},
+		},
+		// A second device in the same claim with no config keeps the host's owner and mode.
+		{DeviceName: "usb-0bda-2838-35650102", DevNode: "/dev/bus/usb/001/005", Requests: []string{"radio"}},
+	}
+	if err := h.writeClaimSpec(testClaimUID, devices); err != nil {
+		t.Fatalf("writeClaimSpec: %v", err)
+	}
+
+	spec := readSpec(t, dir)
+	if len(spec.Devices) != 2 {
+		t.Fatalf("got %d spec devices, want 2", len(spec.Devices))
+	}
+	owned := func(path, hostPath string) *cdispec.DeviceNode {
+		return &cdispec.DeviceNode{
+			Path: path, HostPath: hostPath, Permissions: "rw",
+			UID: new(uint32(1000)), GID: new(uint32(1000)), FileMode: new(os.FileMode(0o660)),
+		}
+	}
+	// Every node of the configured device: the USB node, the tty and its alias.
+	wantNodes := []*cdispec.DeviceNode{
+		owned("/dev/bus/usb/005/002", "/dev/bus/usb/005/002"),
+		owned("/dev/ttyACM0", "/dev/ttyACM0"),
+		owned("/dev/dra/lora/tty0", "/dev/ttyACM0"),
+	}
+	if got := spec.Devices[0].ContainerEdits.DeviceNodes; !reflect.DeepEqual(got, wantNodes) {
+		t.Errorf("configured device nodes:\n got %s\nwant %s", nodesString(got), nodesString(wantNodes))
+	}
+	wantPlain := []*cdispec.DeviceNode{{Path: "/dev/bus/usb/001/005", HostPath: "/dev/bus/usb/001/005", Permissions: "rw"}}
+	if got := spec.Devices[1].ContainerEdits.DeviceNodes; !reflect.DeepEqual(got, wantPlain) {
+		t.Errorf("unconfigured device nodes:\n got %s\nwant %s", nodesString(got), nodesString(wantPlain))
+	}
+
+	// Each node gets its own copy: editing one node, or the device's config, changes no other.
+	edits := containerEdits(devices[0])
+	if n := edits.DeviceNodes; n[0].UID == n[1].UID || n[0].UID == devices[0].Node.UID {
+		t.Error("device nodes share a UID pointer")
+	}
+
+	// The runtime's own parser accepts the spec.
+	cache, err := cdiapi.NewCache(cdiapi.WithSpecDirs(dir))
+	if err != nil {
+		t.Fatalf("NewCache: %v", err)
+	}
+	if errs := cache.GetErrors(); len(errs) > 0 {
+		t.Fatalf("CDI cache reported spec errors: %v", errs)
+	}
+}
+
+// nodesString prints device nodes with their pointer fields dereferenced.
+func nodesString(nodes []*cdispec.DeviceNode) string {
+	var sb strings.Builder
+	for _, n := range nodes {
+		fmt.Fprintf(&sb, "{%s <- %s %s %s} ", n.Path, n.HostPath, n.Permissions,
+			usb.DeviceNodeConfig{UID: n.UID, GID: n.GID, FileMode: n.FileMode})
+	}
+	return sb.String()
 }

@@ -62,6 +62,17 @@
             "type": "array",
             "minItems": 1,
             "items": { "type": "string", "pattern": "^[0-9a-f]{4}$" }
+          },
+          "config": {
+            "description": "Owner and mode for every device node (USB node, ttys, tty aliases) a device of this class injects, rendered into the DeviceClass's spec.config as a usb.jacaudi.dev/v1alpha1 DeviceNodeConfig. A claim's own config overrides it field by field. Unset fields are left to the container runtime (containerd 2.2: the host node's owner and mode). In YAML, fileMode 0660 is octal (432).",
+            "type": "object",
+            "additionalProperties": false,
+            "minProperties": 1,
+            "properties": {
+              "uid": { "description": "0 to 4294967294; 4294967295 is chown's \"leave unchanged\" value.", "type": "integer", "minimum": 0, "maximum": 4294967294 },
+              "gid": { "type": "integer", "minimum": 0, "maximum": 4294967294 },
+              "fileMode": { "description": "Permission bits only: 0 to 0777 (511), no setuid, setgid or sticky bit.", "type": "integer", "minimum": 0, "maximum": 511 }
+            }
           }
         }
       }

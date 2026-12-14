@@ -58,4 +58,29 @@ helm upgrade --install usb-dra oci://ghcr.io/jacaudi/charts/usb-dra -n kube-syst
 Each class selects this driver's devices of that vendor and one of those
 products, with the `device.driver` guard every shipped selector needs.
 
+## Device owner and mode
+
+A class's optional `config` sets the owner and mode of every node its devices
+inject, so non-root pods can open them. The chart renders it into the
+DeviceClass's `spec.config` as a `usb.jacaudi.dev/v1alpha1` `DeviceNodeConfig`;
+a claim's own config overrides it field by field. A changed class config
+reaches only claims allocated after the change. The parameters, the merge
+order and why it is needed are in
+[Non-root pods](../README.md#non-root-pods-device-owner-and-mode).
+
+```yaml
+deviceClasses:
+  rak4631:
+    vendor: "239a"
+    products:
+      - "8029"
+    config: # each key optional, at least one set
+      uid: 1000 # 0 to 4294967294
+      gid: 1000 # 0 to 4294967294
+      fileMode: 0660 # 0 to 0777; YAML octal
+```
+
+The schema rejects unknown keys, an empty `config`, negative or out-of-range
+IDs and a `fileMode` above `0777`, at render time.
+
 [← Back to README](../README.md)

@@ -20,13 +20,14 @@ import (
 
 // preparedDevice is one USB device mapped into one claim.
 type preparedDevice struct {
-	DeviceName string   // ResourceSlice device name, e.g. usb-0bda-2838-35650102
-	DevNode    string   // resolved at prepare time, not cached from publish
-	Serial     string   // serial of a serial-identity device, "" for a port-identity one
-	Port       string   // controller and port chain, recorded so a renamed device on the same port is still caught
-	TTYs       []string // host tty paths, interface order then tty order
-	Aliases    []string // Aliases[i] is the container path for TTYs[i]
-	Requests   []string // claim request names this device satisfies
+	DeviceName string               // ResourceSlice device name, e.g. usb-0bda-2838-35650102
+	DevNode    string               // resolved at prepare time, not cached from publish
+	Serial     string               // serial of a serial-identity device, "" for a port-identity one
+	Port       string               // controller and port chain, recorded so a renamed device on the same port is still caught
+	TTYs       []string             // host tty paths, interface order then tty order
+	Aliases    []string             // Aliases[i] is the container path for TTYs[i]
+	Requests   []string             // claim request names this device satisfies
+	Node       usb.DeviceNodeConfig // owner and mode for every node the device injects; nil fields keep the host's
 }
 
 type driver struct {
@@ -160,6 +161,56 @@ func (d *driver) prepareOne(ctx context.Context, claim *resourceapi.ResourceClai
 
 // resolveClaim maps the claim's allocation for this driver to the devices attached now and refuses any that another claim holds.
 func (d *driver) resolveClaim(claim *resourceapi.ResourceClaim) ([]preparedDevice, error) {
+	results, err := d.allocatedResults(claim)
+	if err != nil {
+		return nil, err
+	}
+
+	scan, err := usb.Discover(d.sysfs, d.filter)
+	if err != nil {
+		return nil, fmt.Errorf("discover usb devices: %w", err)
+	}
+	attached := make(map[string]usb.Device, len(scan.Devices))
+	ports := make(map[string]string, len(scan.Devices))
+	for _, dev := range scan.Devices {
+		attached[dev.Name] = dev
+		ports[dev.Name] = dev.Port
+	}
+
+	devices := make([]preparedDevice, 0, len(results))
+	for _, res := range results {
+		dev, ok := attached[res.Device]
+		if !ok {
+			return nil, fmt.Errorf("device %q is no longer attached", res.Device)
+		}
+		node, err := nodeConfigFor(d.driverName, claim.Status.Allocation.Devices.Config, res.Request)
+		if err != nil {
+			return nil, fmt.Errorf("device %q: %w", res.Device, err)
+		}
+		prepared := preparedDevice{
+			DeviceName: res.Device,
+			DevNode:    dev.DevNode(),
+			Port:       dev.Port,
+			TTYs:       dev.TTYs(),
+			Requests:   []string{res.Request},
+			Node:       node,
+		}
+		if dev.Identity == usb.IdentitySerial {
+			prepared.Serial = dev.Serial
+		}
+		devices = append(devices, prepared)
+	}
+
+	for _, dev := range devices {
+		if other, held := d.state.holder(dev.DeviceName, dev.Port, string(claim.UID), ports); held {
+			return nil, fmt.Errorf("device %s (port %s) is held by claim %s, not available to claim %s", dev.DeviceName, dev.Port, other, claim.UID)
+		}
+	}
+	return devices, nil
+}
+
+// allocatedResults returns the claim's allocation results for this driver, refusing an unallocated claim, admin access and another node's pool.
+func (d *driver) allocatedResults(claim *resourceapi.ResourceClaim) ([]resourceapi.DeviceRequestAllocationResult, error) {
 	if claim.Status.Allocation == nil {
 		return nil, errors.New("not allocated")
 	}
@@ -180,43 +231,7 @@ func (d *driver) resolveClaim(claim *resourceapi.ResourceClaim) ([]preparedDevic
 	if len(results) == 0 {
 		return nil, fmt.Errorf("allocated no %s devices", d.driverName)
 	}
-
-	scan, err := usb.Discover(d.sysfs, d.filter)
-	if err != nil {
-		return nil, fmt.Errorf("discover usb devices: %w", err)
-	}
-	attached := make(map[string]usb.Device, len(scan.Devices))
-	ports := make(map[string]string, len(scan.Devices))
-	for _, dev := range scan.Devices {
-		attached[dev.Name] = dev
-		ports[dev.Name] = dev.Port
-	}
-
-	devices := make([]preparedDevice, 0, len(results))
-	for _, res := range results {
-		dev, ok := attached[res.Device]
-		if !ok {
-			return nil, fmt.Errorf("device %q is no longer attached", res.Device)
-		}
-		prepared := preparedDevice{
-			DeviceName: res.Device,
-			DevNode:    dev.DevNode(),
-			Port:       dev.Port,
-			TTYs:       dev.TTYs(),
-			Requests:   []string{res.Request},
-		}
-		if dev.Identity == usb.IdentitySerial {
-			prepared.Serial = dev.Serial
-		}
-		devices = append(devices, prepared)
-	}
-
-	for _, dev := range devices {
-		if other, held := d.state.holder(dev.DeviceName, dev.Port, string(claim.UID), ports); held {
-			return nil, fmt.Errorf("device %s (port %s) is held by claim %s, not available to claim %s", dev.DeviceName, dev.Port, other, claim.UID)
-		}
-	}
-	return devices, nil
+	return results, nil
 }
 
 // checkpointEntry records the claim's devices in allocation-result order.

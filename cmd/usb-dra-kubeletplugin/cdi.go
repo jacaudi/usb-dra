@@ -49,10 +49,13 @@ func (c *cdiHandler) writeClaimSpec(claimUID string, devices []preparedDevice) e
 	return c.cache.WriteSpec(spec, c.specName(claimUID))
 }
 
-// containerEdits injects the USB node, then each tty at its host path and at its alias; major/minor stay unset.
+// containerEdits injects the USB node, then each tty at its host path and at its alias; major/minor stay unset, and owner and mode are set only where the device's DeviceNodeConfig sets them.
 func containerEdits(d preparedDevice) cdispec.ContainerEdits {
 	node := func(path, hostPath string) *cdispec.DeviceNode {
-		return &cdispec.DeviceNode{Path: path, HostPath: hostPath, Permissions: "rw"}
+		return &cdispec.DeviceNode{
+			Path: path, HostPath: hostPath, Permissions: "rw",
+			UID: clonePtr(d.Node.UID), GID: clonePtr(d.Node.GID), FileMode: clonePtr(d.Node.FileMode),
+		}
 	}
 
 	nodes := make([]*cdispec.DeviceNode, 0, 1+2*len(d.TTYs))
@@ -69,6 +72,14 @@ func containerEdits(d preparedDevice) cdispec.ContainerEdits {
 		env = append(env, "USB_TTY="+d.TTYs[0])
 	}
 	return cdispec.ContainerEdits{DeviceNodes: nodes, Env: env}
+}
+
+// clonePtr returns a new pointer to *p, or nil, so no two device nodes share a value.
+func clonePtr[T any](p *T) *T {
+	if p == nil {
+		return nil
+	}
+	return new(*p)
 }
 
 // assignAliases gives every tty the alias /dev/dra/<request>/tty<k>, counting from 0 across the devices of one request.

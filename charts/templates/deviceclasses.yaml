@@ -3,6 +3,8 @@ One DeviceClass per deviceClasses key, named "<key>.usb.jacaudi.dev". Each admit
 driver's devices of the class's vendor and one of its products. The driver name is the
 constant the code, the policy and the DeviceClasses all share. Hex IDs reach the expression
 verbatim: the schema guarantees they are four lowercase hex digits, so they need no escaping.
+An optional config (uid, gid, fileMode; ranges enforced by the schema) becomes one opaque
+DeviceNodeConfig entry; its apiVersion and kind are the ones the driver decodes.
 */ -}}
 {{- range $name, $c := .Values.deviceClasses }}
 {{- if $c }}
@@ -15,5 +17,14 @@ spec:
   selectors:
     - cel:
         expression: {{ printf `device.driver == "usb.jacaudi.dev" && device.attributes["usb.jacaudi.dev"].vendor == "%s" && device.attributes["usb.jacaudi.dev"].product in ["%s"]` $c.vendor (join `", "` $c.products) | quote }}
+  {{- with $c.config }}
+  config:
+    - opaque:
+        driver: usb.jacaudi.dev
+        parameters:
+          apiVersion: usb.jacaudi.dev/v1alpha1
+          kind: DeviceNodeConfig
+          {{- toYaml . | nindent 10 }}
+  {{- end }}
 {{- end }}
 {{- end }}
