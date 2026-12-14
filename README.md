@@ -173,7 +173,8 @@ copies a class's config into the claim when it allocates, so changing it
 reaches only claims allocated afterwards; an allocated ResourceClaim keeps the
 old values until it is deallocated.
 `examples/nonroot-tty.yaml` is a ready-to-apply check: a `runAsUser: 1000` pod
-that lists and opens its tty.
+that lists and opens its tty. If the nodes with the device carry a NoSchedule
+taint, uncomment the pod's `tolerations` block and set your taint's key.
 
 **Why the driver sets it.** With the device plugin API, containerd's
 `device_ownership_from_security_context = true` re-owns a device to the pod's

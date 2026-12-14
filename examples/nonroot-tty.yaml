@@ -38,6 +38,11 @@ metadata:
   name: nonroot-tty-check
 spec:
   restartPolicy: Never
+  # If the nodes with the USB device carry a NoSchedule taint, uncomment this and set your taint's key.
+  # tolerations:
+  #   - key: example.com/usb-node
+  #     operator: Exists
+  #     effect: NoSchedule
   securityContext:
     runAsNonRoot: true
     runAsUser: 1000
