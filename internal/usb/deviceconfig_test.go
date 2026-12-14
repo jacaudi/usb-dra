@@ -28,8 +28,8 @@ func TestDecodeDeviceNodeConfig(t *testing.T) {
 		{name: "null leaves a field unset", raw: `{` + testHeader + `,"uid":null}`},
 		{
 			name: "range edges",
-			raw:  `{` + testHeader + `,"uid":0,"gid":4294967295,"fileMode":511}`,
-			want: DeviceNodeConfig{UID: new(uint32(0)), GID: new(uint32(4294967295)), FileMode: new(os.FileMode(0o777))},
+			raw:  `{` + testHeader + `,"uid":0,"gid":4294967294,"fileMode":511}`,
+			want: DeviceNodeConfig{UID: new(uint32(0)), GID: new(uint32(4294967294)), FileMode: new(os.FileMode(0o777))},
 		},
 		{name: "fileMode 0", raw: `{` + testHeader + `,"fileMode":0}`, want: DeviceNodeConfig{FileMode: new(os.FileMode(0))}},
 
@@ -41,9 +41,11 @@ func TestDecodeDeviceNodeConfig(t *testing.T) {
 		{name: "unknown field", raw: `{` + testHeader + `,"user":1000}`, wantErr: `unknown field "user"`},
 		{name: "field names are case-sensitive", raw: `{` + testHeader + `,"UID":1000}`, wantErr: `unknown field "UID"`},
 		{name: "duplicate field", raw: `{` + testHeader + `,"uid":1000,"uid":0}`, wantErr: `duplicate field "uid"`},
-		{name: "negative uid", raw: `{` + testHeader + `,"uid":-1}`, wantErr: "uid -1 is outside 0-4294967295"},
-		{name: "uid above uint32", raw: `{` + testHeader + `,"uid":4294967296}`, wantErr: "uid 4294967296 is outside 0-4294967295"},
-		{name: "gid above uint32", raw: `{` + testHeader + `,"gid":4294967296}`, wantErr: "gid 4294967296 is outside 0-4294967295"},
+		{name: "negative uid", raw: `{` + testHeader + `,"uid":-1}`, wantErr: "uid -1 is outside 0-4294967294"},
+		// chown(2) reads (uid_t)-1 as "leave unchanged", which would leave the node root-owned without a word.
+		{name: "uid 4294967295 is chown's no-change value", raw: `{` + testHeader + `,"uid":4294967295}`, wantErr: "uid 4294967295 is outside 0-4294967294"},
+		{name: "gid 4294967295 is chown's no-change value", raw: `{` + testHeader + `,"gid":4294967295}`, wantErr: "gid 4294967295 is outside 0-4294967294"},
+		{name: "uid above uint32", raw: `{` + testHeader + `,"uid":4294967296}`, wantErr: "uid 4294967296 is outside 0-4294967294"},
 		{name: "fractional uid", raw: `{` + testHeader + `,"uid":1000.5}`, wantErr: "decode"},
 		{name: "string uid", raw: `{` + testHeader + `,"uid":"1000"}`, wantErr: "decode"},
 		{name: "negative fileMode", raw: `{` + testHeader + `,"fileMode":-1}`, wantErr: "fileMode -1 (-01) is outside 0-0777"},

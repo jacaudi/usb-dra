@@ -16,6 +16,9 @@ const (
 	DeviceNodeConfigKind = "DeviceNodeConfig"
 )
 
+// maxID is the largest accepted uid or gid: chown(2) reads (uid_t)-1, 4294967295, as "leave unchanged", which would leave the node root-owned silently.
+const maxID = math.MaxUint32 - 1
+
 // maxFileMode is the largest accepted fileMode: permission bits only, so setuid, setgid and sticky are refused.
 const maxFileMode = 0o777
 
@@ -35,7 +38,7 @@ type deviceNodeConfigJSON struct {
 	FileMode   *int64 `json:"fileMode"`
 }
 
-// DecodeDeviceNodeConfig strictly decodes one opaque parameters object: known apiVersion and kind, no unknown or duplicate fields (case-sensitive), uid and gid within uint32, fileMode within 0-0777.
+// DecodeDeviceNodeConfig strictly decodes one opaque parameters object: known apiVersion and kind, no unknown or duplicate fields (case-sensitive), uid and gid within 0-4294967294 (uint32 less chown's no-change value), fileMode within 0-0777.
 func DecodeDeviceNodeConfig(raw []byte) (DeviceNodeConfig, error) {
 	if len(raw) == 0 {
 		return DeviceNodeConfig{}, errors.New("parameters are empty")
@@ -65,8 +68,8 @@ func DecodeDeviceNodeConfig(raw []byte) (DeviceNodeConfig, error) {
 		if id.in == nil {
 			continue
 		}
-		if *id.in < 0 || *id.in > math.MaxUint32 {
-			return DeviceNodeConfig{}, fmt.Errorf("%s %d is outside 0-%d", id.name, *id.in, uint32(math.MaxUint32))
+		if *id.in < 0 || *id.in > maxID {
+			return DeviceNodeConfig{}, fmt.Errorf("%s %d is outside 0-%d (4294967295 is chown's \"leave unchanged\")", id.name, *id.in, maxID)
 		}
 		*id.out = new(uint32(*id.in))
 	}

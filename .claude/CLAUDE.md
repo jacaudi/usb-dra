@@ -73,9 +73,10 @@ makes one of these tests fail, the change is wrong, not the test.
     `TestPrepareRejectsDeviceHeldByOtherClaim`, `TestPrepareRejectsSamePortUnderNewName`,
     `TestPrepareAfterPortSwap`, `TestPrepareRejectsAdminAccess`.
 13. **Invalid opaque config fails Prepare; it never yields a root-owned node silently.** Known
-    apiVersion and kind only, no unknown fields, uid and gid within uint32, fileMode within
-    0-0777. FromClass applies before FromClaim. Tests: `TestDecodeDeviceNodeConfig`,
-    `TestNodeConfigFor`, `TestPrepareRejectsInvalidDeviceNodeConfig`.
+    apiVersion and kind only, no unknown fields, uid and gid within 0-4294967294 (4294967295
+    is chown's no-change value), fileMode within 0-0777. FromClass applies before FromClaim.
+    Tests: `TestDecodeDeviceNodeConfig`, `TestNodeConfigFor`,
+    `TestPrepareRejectsInvalidDeviceNodeConfig`.
 
 ## Deployment gotchas
 

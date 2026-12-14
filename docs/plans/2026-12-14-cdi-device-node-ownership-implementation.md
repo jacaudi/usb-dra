@@ -29,14 +29,14 @@ v0.34.13, CDI `specs-go` v1.1.1, `sigs.k8s.io/json` (strict decode), Helm chart 
 
 - `DecodeDeviceNodeConfig(raw []byte) (DeviceNodeConfig, error)`: apiVersion
   `usb.jacaudi.dev/v1alpha1` and kind `DeviceNodeConfig` only; unknown and duplicate fields rejected
-  (case-sensitive); `uid`/`gid` in 0..4294967295; `fileMode` in 0..0777, so setuid, setgid and
+  (case-sensitive); `uid`/`gid` in 0..4294967294 (4294967295 is chown's no-change value); `fileMode` in 0..0777, so setuid, setgid and
   sticky are rejected.
 - `DeviceNodeConfig.Overlay(other)`: fields `other` sets replace this one's.
 - Tests: `TestDecodeDeviceNodeConfig` (table: valid, partial, each rejection), `TestDeviceNodeConfigOverlay`.
 
 ## Task 2: Select and merge configs per device (`cmd/usb-dra-kubeletplugin/config.go`)
 
-- `nodeConfigFor(driverName, configs, result) (usb.DeviceNodeConfig, error)`.
+- `nodeConfigFor(driverName, configs, request) (usb.DeviceNodeConfig, error)`.
 - Tests: `TestNodeConfigFor*` for request filtering (plain, subrequest, other request, empty
   requests), other drivers ignored, class then claim, list order within a source, error context.
 

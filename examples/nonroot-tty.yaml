@@ -42,6 +42,8 @@ spec:
     runAsNonRoot: true
     runAsUser: 1000
     runAsGroup: 1000
+    seccompProfile:
+      type: RuntimeDefault # with the container settings below, passes Pod Security "restricted"
   resourceClaims:
     - name: lora
       resourceClaimName: nonroot-tty-lora

@@ -18,9 +18,9 @@ CDI spec:
 
 Device nodes carry a host path, a container path and `rw` permissions. Major
 and minor are left for the runtime to fill from the host node, which keeps
-injection correct across re-enumeration. UID, GID and file mode come from the
-host node too, unless a `DeviceNodeConfig` sets them for every node of the
-device, aliases included; see
+injection correct across re-enumeration. UID, GID and file mode are left to the
+runtime too (containerd 2.2 keeps the host node's), unless a `DeviceNodeConfig`
+sets them for every node of the device, aliases included; see
 [Non-root pods](../README.md#non-root-pods-device-owner-and-mode).
 
 ## Environment variables

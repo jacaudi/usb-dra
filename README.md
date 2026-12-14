@@ -142,13 +142,14 @@ each tty and each `/dev/dra/<request>/tty<k>` alias.
 | --- | --- | --- |
 | `apiVersion` | `usb.jacaudi.dev/v1alpha1` only | Required. |
 | `kind` | `DeviceNodeConfig` only | Required. |
-| `uid` | 0 to 4294967295 | Owner of each node. |
-| `gid` | 0 to 4294967295 | Group of each node. |
+| `uid` | 0 to 4294967294 | Owner of each node. 4294967295 is refused: `chown` reads it as "leave unchanged". |
+| `gid` | 0 to 4294967294 | Group of each node; 4294967295 is refused likewise. |
 | `fileMode` | 0 to `0777` | Permission bits; no setuid, setgid or sticky bit. YAML `0660` is octal; in JSON write `432`. |
 
-`uid`, `gid` and `fileMode` are each optional; one left unset keeps the host
-node's value, and with no config at all the nodes are injected as before. Any
-other field is rejected.
+`uid`, `gid` and `fileMode` are each optional. One left unset is left to the
+container runtime (containerd 2.2 keeps the host node's value), and with no
+config at all the CDI spec is written exactly as before. Any other field is
+rejected.
 
 **Merge order.** For each allocated device the driver takes the
 `usb.jacaudi.dev` entries whose `requests` list is empty or names the device's
@@ -167,7 +168,10 @@ not start, and its events name the request, the config entry and the field. The
 driver never falls back to a root-owned node.
 
 For a class default set by the chart, give a `deviceClasses` entry a `config`
-([Configuration](docs/configuration.md#device-owner-and-mode)).
+([Configuration](docs/configuration.md#device-owner-and-mode)). The scheduler
+copies a class's config into the claim when it allocates, so changing it
+reaches only claims allocated afterwards; an allocated ResourceClaim keeps the
+old values until it is deallocated.
 `examples/nonroot-tty.yaml` is a ready-to-apply check: a `runAsUser: 1000` pod
 that lists and opens its tty.
 

@@ -36,7 +36,7 @@ func TestChartDeviceClassConfig(t *testing.T) {
     products: ["8029"]
     config:
       uid: 1000
-      gid: 4294967295
+      gid: 4294967294
       fileMode: 0660
   rtl-sdr:
     vendor: "0bda"
@@ -57,7 +57,7 @@ func TestChartDeviceClassConfig(t *testing.T) {
 		class string
 		want  DeviceNodeConfig
 	}{
-		{"rak4631.usb.jacaudi.dev", DeviceNodeConfig{UID: new(uint32(1000)), GID: new(uint32(4294967295)), FileMode: new(os.FileMode(0o660))}},
+		{"rak4631.usb.jacaudi.dev", DeviceNodeConfig{UID: new(uint32(1000)), GID: new(uint32(4294967294)), FileMode: new(os.FileMode(0o660))}},
 		{"gps.usb.jacaudi.dev", DeviceNodeConfig{GID: new(uint32(20))}},
 	}
 	for _, tt := range tests {
@@ -94,7 +94,8 @@ func TestChartDeviceClassConfigSchemaRejects(t *testing.T) {
 		"{}",
 		"{user: 1000}",
 		"{uid: -1}",
-		"{uid: 4294967296}",
+		"{uid: 4294967295}",
+		"{gid: 4294967295}",
 		"{gid: 1.5}",
 		"{uid: \"1000\"}",
 		"{fileMode: 512}",
