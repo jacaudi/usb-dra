@@ -161,25 +161,9 @@ func (d *driver) prepareOne(ctx context.Context, claim *resourceapi.ResourceClai
 
 // resolveClaim maps the claim's allocation for this driver to the devices attached now and refuses any that another claim holds.
 func (d *driver) resolveClaim(claim *resourceapi.ResourceClaim) ([]preparedDevice, error) {
-	if claim.Status.Allocation == nil {
-		return nil, errors.New("not allocated")
-	}
-
-	var results []resourceapi.DeviceRequestAllocationResult
-	for _, res := range claim.Status.Allocation.Devices.Results {
-		if res.Driver != d.driverName {
-			continue
-		}
-		if res.AdminAccess != nil && *res.AdminAccess {
-			return nil, errors.New("admin access is not supported")
-		}
-		if res.Pool != d.nodeName {
-			return nil, fmt.Errorf("device %q is allocated from pool %q, want this node's pool %q", res.Device, res.Pool, d.nodeName)
-		}
-		results = append(results, res)
-	}
-	if len(results) == 0 {
-		return nil, fmt.Errorf("allocated no %s devices", d.driverName)
+	results, err := d.allocatedResults(claim)
+	if err != nil {
+		return nil, err
 	}
 
 	scan, err := usb.Discover(d.sysfs, d.filter)
@@ -223,6 +207,31 @@ func (d *driver) resolveClaim(claim *resourceapi.ResourceClaim) ([]preparedDevic
 		}
 	}
 	return devices, nil
+}
+
+// allocatedResults returns the claim's allocation results for this driver, refusing an unallocated claim, admin access and another node's pool.
+func (d *driver) allocatedResults(claim *resourceapi.ResourceClaim) ([]resourceapi.DeviceRequestAllocationResult, error) {
+	if claim.Status.Allocation == nil {
+		return nil, errors.New("not allocated")
+	}
+
+	var results []resourceapi.DeviceRequestAllocationResult
+	for _, res := range claim.Status.Allocation.Devices.Results {
+		if res.Driver != d.driverName {
+			continue
+		}
+		if res.AdminAccess != nil && *res.AdminAccess {
+			return nil, errors.New("admin access is not supported")
+		}
+		if res.Pool != d.nodeName {
+			return nil, fmt.Errorf("device %q is allocated from pool %q, want this node's pool %q", res.Device, res.Pool, d.nodeName)
+		}
+		results = append(results, res)
+	}
+	if len(results) == 0 {
+		return nil, fmt.Errorf("allocated no %s devices", d.driverName)
+	}
+	return results, nil
 }
 
 // checkpointEntry records the claim's devices in allocation-result order.
