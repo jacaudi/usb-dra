@@ -41,9 +41,11 @@ makes one of these tests fail, the change is wrong, not the test.
 3. **A node with no eligible devices publishes an empty pool.** "Pool with no devices"
    means the driver is healthy; "no pool" means the driver is absent. Tests:
    `TestNodeResourcesPublishesEmptyPool`.
-4. **CDI device nodes carry no major, minor, UID, GID or file mode.** CDI fills them from the
-   host node, which keeps injection correct across re-enumeration. Tests:
-   `TestWriteClaimSpecWithTTYs`.
+4. **CDI device nodes carry no major or minor, and no UID, GID or file mode unless a
+   `DeviceNodeConfig` for the device's request sets them.** CDI fills the rest from the host
+   node, which keeps injection correct across re-enumeration. Tests:
+   `TestWriteClaimSpecWithTTYs`, `TestWriteClaimSpecWithDeviceNodeConfig`,
+   `TestPrepareWithoutConfigLeavesOwnerAndModeUnset`.
 5. **Prepare and unprepare are idempotent; unprepare always removes the spec and checkpoint
    entry by claim UID.** The kubelet retries after a restart. Tests:
    `TestPrepareIsIdempotent`, `TestUnprepareUnknownClaimRemovesSpec`.
@@ -70,6 +72,10 @@ makes one of these tests fail, the change is wrong, not the test.
     recorded port; admin-access results are rejected.** Tests:
     `TestPrepareRejectsDeviceHeldByOtherClaim`, `TestPrepareRejectsSamePortUnderNewName`,
     `TestPrepareAfterPortSwap`, `TestPrepareRejectsAdminAccess`.
+13. **Invalid opaque config fails Prepare; it never yields a root-owned node silently.** Known
+    apiVersion and kind only, no unknown fields, uid and gid within uint32, fileMode within
+    0-0777. FromClass applies before FromClaim. Tests: `TestDecodeDeviceNodeConfig`,
+    `TestNodeConfigFor`, `TestPrepareRejectsInvalidDeviceNodeConfig`.
 
 ## Deployment gotchas
 

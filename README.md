@@ -40,6 +40,8 @@ ttys at a stable path.
   storage and wireless controllers are hidden by default; two flags change that.
 - **tty injection** — each allocated device's USB node and ttys are injected,
   with a stable alias at `/dev/dra/<request>/tty<k>`.
+- **Non-root access** — a claim or class sets the owner and mode of the
+  injected nodes, so a pod that runs as a non-root user can open its device.
 - **Restart-safe** — prepared claims are checkpointed to disk and survive a
   driver restart.
 - **Node-scoped writes** — the chart adds a ValidatingAdmissionPolicy so the
@@ -109,6 +111,73 @@ Helm, pinning a version and uninstalling are in
 [Installing](docs/install.md). To install with Flux, use the HelmReleases in
 `examples/helmrelease-rtl-sdr.yaml` and `examples/helmrelease-usb-printer.yaml`
 ([With Flux](docs/install.md#with-flux)).
+
+## Non-root pods: device owner and mode
+
+A device node in the container keeps the host node's owner and mode, usually
+`root root` and `0600` for a tty, so a pod that runs as a non-root user gets
+`EACCES` on `/dev/dra/<request>/tty0`. Set the owner and mode with a
+`DeviceNodeConfig` in the DRA opaque device configuration of a ResourceClaim
+(per app) or a DeviceClass (the default for every claim of the class):
+
+```yaml
+# ResourceClaim, or ResourceClaimTemplate spec.spec: devices.config
+config:
+  - requests: # omit to apply to every request of the claim
+      - lora
+    opaque:
+      driver: usb.jacaudi.dev
+      parameters:
+        apiVersion: usb.jacaudi.dev/v1alpha1
+        kind: DeviceNodeConfig
+        uid: 1000
+        gid: 1000
+        fileMode: 0660
+```
+
+The driver applies the result to every node the device injects: the USB node,
+each tty and each `/dev/dra/<request>/tty<k>` alias.
+
+| Parameter | Accepted values | Effect |
+| --- | --- | --- |
+| `apiVersion` | `usb.jacaudi.dev/v1alpha1` only | Required. |
+| `kind` | `DeviceNodeConfig` only | Required. |
+| `uid` | 0 to 4294967295 | Owner of each node. |
+| `gid` | 0 to 4294967295 | Group of each node. |
+| `fileMode` | 0 to `0777` | Permission bits; no setuid, setgid or sticky bit. YAML `0660` is octal; in JSON write `432`. |
+
+`uid`, `gid` and `fileMode` are each optional; one left unset keeps the host
+node's value, and with no config at all the nodes are injected as before. Any
+other field is rejected.
+
+**Merge order.** For each allocated device the driver takes the
+`usb.jacaudi.dev` entries whose `requests` list is empty or names the device's
+request (a main request name covers its subrequests), then applies them field
+by field:
+
+1. DeviceClass entries (`FromClass`), then ResourceClaim entries
+   (`FromClaim`), so the claim wins.
+2. Within one source, in list order, so a later entry wins.
+
+A claim that sets only `uid` keeps the class's `gid` and `fileMode`.
+
+**Invalid config fails the pod, never the permissions.** An unknown apiVersion,
+kind or field, or a value out of range, fails NodePrepareResources: the pod does
+not start, and its events name the request, the config entry and the field. The
+driver never falls back to a root-owned node.
+
+For a class default set by the chart, give a `deviceClasses` entry a `config`
+([Configuration](docs/configuration.md#device-owner-and-mode)).
+`examples/nonroot-tty.yaml` is a ready-to-apply check: a `runAsUser: 1000` pod
+that lists and opens its tty.
+
+**Why the driver sets it.** With the device plugin API, containerd's
+`device_ownership_from_security_context = true` re-owns a device to the pod's
+`runAsUser` and `runAsGroup`. containerd (checked at v2.2.0) applies that only
+to device-plugin devices, not to CDI devices, which is how every DRA driver
+injects them. The driver cannot read `runAsUser` itself: NodePrepareResources
+receives the claim, not the pod, and several pods can share one claim. So the
+owner and mode go into the CDI spec, and the claim or class says what they are.
 
 ## How it works
 
