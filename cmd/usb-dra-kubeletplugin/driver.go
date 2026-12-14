@@ -20,13 +20,14 @@ import (
 
 // preparedDevice is one USB device mapped into one claim.
 type preparedDevice struct {
-	DeviceName string   // ResourceSlice device name, e.g. usb-0bda-2838-35650102
-	DevNode    string   // resolved at prepare time, not cached from publish
-	Serial     string   // serial of a serial-identity device, "" for a port-identity one
-	Port       string   // controller and port chain, recorded so a renamed device on the same port is still caught
-	TTYs       []string // host tty paths, interface order then tty order
-	Aliases    []string // Aliases[i] is the container path for TTYs[i]
-	Requests   []string // claim request names this device satisfies
+	DeviceName string               // ResourceSlice device name, e.g. usb-0bda-2838-35650102
+	DevNode    string               // resolved at prepare time, not cached from publish
+	Serial     string               // serial of a serial-identity device, "" for a port-identity one
+	Port       string               // controller and port chain, recorded so a renamed device on the same port is still caught
+	TTYs       []string             // host tty paths, interface order then tty order
+	Aliases    []string             // Aliases[i] is the container path for TTYs[i]
+	Requests   []string             // claim request names this device satisfies
+	Node       usb.DeviceNodeConfig // owner and mode for every node the device injects; nil fields keep the host's
 }
 
 type driver struct {
@@ -198,12 +199,17 @@ func (d *driver) resolveClaim(claim *resourceapi.ResourceClaim) ([]preparedDevic
 		if !ok {
 			return nil, fmt.Errorf("device %q is no longer attached", res.Device)
 		}
+		node, err := nodeConfigFor(d.driverName, claim.Status.Allocation.Devices.Config, res.Request)
+		if err != nil {
+			return nil, fmt.Errorf("device %q: %w", res.Device, err)
+		}
 		prepared := preparedDevice{
 			DeviceName: res.Device,
 			DevNode:    dev.DevNode(),
 			Port:       dev.Port,
 			TTYs:       dev.TTYs(),
 			Requests:   []string{res.Request},
+			Node:       node,
 		}
 		if dev.Identity == usb.IdentitySerial {
 			prepared.Serial = dev.Serial

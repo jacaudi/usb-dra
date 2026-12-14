@@ -14,6 +14,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/dynamic-resource-allocation/kubeletplugin"
+	cdispec "tags.cncf.io/container-device-interface/specs-go"
 
 	"github.com/jacaudi/usb-dra/internal/usb"
 )
@@ -509,5 +510,106 @@ func TestPrepareOnlyServesThisNodesPool(t *testing.T) {
 	}
 	if entries, _ := os.ReadDir(cdiRoot); len(entries) != 0 {
 		t.Errorf("a rejected claim must not leave a CDI spec: %v", entries)
+	}
+}
+
+// withConfig returns claim with configs as its allocation's device config.
+func withConfig(claim *resourceapi.ResourceClaim, configs ...resourceapi.DeviceAllocationConfiguration) *resourceapi.ResourceClaim {
+	claim.Status.Allocation.Devices.Config = configs
+	return claim
+}
+
+func TestPrepareAppliesDeviceNodeConfig(t *testing.T) {
+	d, cdiRoot := newTestDriver(t, loadFixture(t, "talos-05-wrk"))
+	claim := withConfig(claimFor("uid-a", allocResultFor("lora", rakName)),
+		nodeCfg(resourceapi.AllocationConfigSourceClass, []string{"lora"}, `"gid":20,"fileMode":384`),
+		nodeCfg(resourceapi.AllocationConfigSourceClaim, []string{"lora"}, `"uid":1000,"gid":1000,"fileMode":432`),
+	)
+	if res := d.prepareOne(t.Context(), claim); res.Err != nil {
+		t.Fatalf("prepare: %v", res.Err)
+	}
+
+	nodes := readSpec(t, cdiRoot).Devices[0].ContainerEdits.DeviceNodes
+	if len(nodes) != 3 {
+		t.Fatalf("got %d device nodes, want the USB node, the tty and its alias: %s", len(nodes), nodesString(nodes))
+	}
+	for _, n := range nodes {
+		got := usb.DeviceNodeConfig{UID: n.UID, GID: n.GID, FileMode: n.FileMode}.String()
+		if want := "{uid: 1000, gid: 1000, fileMode: 0660}"; got != want {
+			t.Errorf("node %s: %s, want %s", n.Path, got, want)
+		}
+	}
+}
+
+func TestPrepareWithoutConfigLeavesOwnerAndModeUnset(t *testing.T) {
+	d, cdiRoot := newTestDriver(t, loadFixture(t, "talos-05-wrk"))
+	// Another driver's config and a config for another request do not touch this device.
+	claim := withConfig(claimFor("uid-a", allocResultFor("lora", rakName)),
+		opaqueCfg(resourceapi.AllocationConfigSourceClaim, nil, "gpu.example.com", `{"anything":true}`),
+		nodeCfg(resourceapi.AllocationConfigSourceClaim, []string{"radio"}, `"uid":1000`),
+	)
+	if res := d.prepareOne(t.Context(), claim); res.Err != nil {
+		t.Fatalf("prepare: %v", res.Err)
+	}
+
+	for _, n := range readSpec(t, cdiRoot).Devices[0].ContainerEdits.DeviceNodes {
+		if n.UID != nil || n.GID != nil || n.FileMode != nil {
+			t.Errorf("node %s carries owner or mode without a config for its request: %s", n.Path, nodesString([]*cdispec.DeviceNode{n}))
+		}
+	}
+}
+
+func TestPrepareRejectsInvalidDeviceNodeConfig(t *testing.T) {
+	d, cdiRoot := newTestDriver(t, loadFixture(t, "talos-05-wrk"))
+	claim := withConfig(claimFor("uid-a", allocResultFor("lora", rakName)),
+		nodeCfg(resourceapi.AllocationConfigSourceClaim, nil, `"fileMode":2541`),
+	)
+
+	res := d.prepareOne(t.Context(), claim)
+	if res.Err == nil {
+		t.Fatal("want an error for fileMode 04755, got nil")
+	}
+	for _, want := range []string{"uid-a", rakName, `request "lora"`, "fileMode 2541 (04755)"} {
+		if !strings.Contains(res.Err.Error(), want) {
+			t.Errorf("error %q lacks %q", res.Err, want)
+		}
+	}
+	if entries, _ := os.ReadDir(cdiRoot); len(entries) != 0 {
+		t.Errorf("a rejected config must not leave a CDI spec: %v", entries)
+	}
+	if _, held := d.state.Claims["uid-a"]; held {
+		t.Error("a rejected config must not leave a checkpoint entry")
+	}
+}
+
+// TestPreparedSpecUnchangedAfterRestart: a restart neither rewrites nor drops a configured claim's spec, and the kubelet's retry after it writes the same bytes.
+func TestPreparedSpecUnchangedAfterRestart(t *testing.T) {
+	fsys := loadFixture(t, "talos-05-wrk")
+	cdiRoot, pluginDir := t.TempDir(), t.TempDir()
+	claim := withConfig(claimFor("uid-a", allocResultFor("lora", rakName)),
+		nodeCfg(resourceapi.AllocationConfigSourceClaim, nil, `"uid":1000,"gid":1000,"fileMode":432`),
+	)
+	first := newDriverIn(t, fsys, cdiRoot, pluginDir)
+	if res := first.prepareOne(t.Context(), claim); res.Err != nil {
+		t.Fatalf("prepare: %v", res.Err)
+	}
+	before := readSpecs(t, cdiRoot)
+	if !strings.Contains(before, "fileMode: 432") {
+		t.Fatalf("prepared spec lacks the configured mode:\n%s", before)
+	}
+
+	restarted := newDriverIn(t, fsys, cdiRoot, pluginDir)
+	if after := readSpecs(t, cdiRoot); after != before {
+		t.Fatalf("restart changed the spec:\nbefore:\n%s\nafter:\n%s", before, after)
+	}
+	if _, held := restarted.state.Claims["uid-a"]; !held {
+		t.Fatal("restarted driver lost the claim from its checkpoint")
+	}
+
+	if res := restarted.prepareOne(t.Context(), claim); res.Err != nil {
+		t.Fatalf("prepare after restart: %v", res.Err)
+	}
+	if after := readSpecs(t, cdiRoot); after != before {
+		t.Fatalf("prepare after restart changed the spec:\nbefore:\n%s\nafter:\n%s", before, after)
 	}
 }
