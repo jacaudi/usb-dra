@@ -10,7 +10,7 @@ require (
 	k8s.io/client-go v0.34.13
 	k8s.io/dynamic-resource-allocation v0.34.13
 	k8s.io/klog/v2 v2.140.0
-	sigs.k8s.io/json v0.0.0-20241014173422-cfa47c3a1cc8
+	sigs.k8s.io/json v0.0.0-20260909141634-11ed52e25bc5
 	sigs.k8s.io/yaml v1.6.0
 	tags.cncf.io/container-device-interface v1.1.2
 	tags.cncf.io/container-device-interface/specs-go v1.1.1
