@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.2.0](https://github.com/jacaudi/usb-dra/compare/v0.1.1...v0.2.0) (2026-12-14)
+
+
+### Features
+
+* **chart:** render an optional DeviceNodeConfig per DeviceClass ([14b24c0](https://github.com/jacaudi/usb-dra/commit/14b24c079131a6ac0e254f3e9bea7494ee3b3413)), closes [#34](https://github.com/jacaudi/usb-dra/issues/34)
+* **plugin:** set CDI device node owner and mode from opaque config ([7474eec](https://github.com/jacaudi/usb-dra/commit/7474eecf4041d10190e516d0e44d81f4c4223418))
+* **plugin:** set CDI device node uid, gid and fileMode from opaque config ([4c2624d](https://github.com/jacaudi/usb-dra/commit/4c2624d803a0c90d75192d36abe260961024c900)), closes [#34](https://github.com/jacaudi/usb-dra/issues/34)
+
+
+### Bug Fixes
+
+* **deps:** bump go to 1.27.5 and golang.org/x/net to v0.64.0 ([05dbcde](https://github.com/jacaudi/usb-dra/commit/05dbcdec3a0376bd7c1a146a4ccd43234df32eeb))
+* **deps:** bump go to 1.27.5 and golang.org/x/net to v0.64.0 ([0f8049d](https://github.com/jacaudi/usb-dra/commit/0f8049d85d7b3179d75b2548abf919f210c6cf73))
+* **plugin:** refuse uid or gid 4294967295, chown's no-change value ([c66afc3](https://github.com/jacaudi/usb-dra/commit/c66afc3f912a5fb28ece5538696ab377ed40e749)), closes [#34](https://github.com/jacaudi/usb-dra/issues/34)
+
+
+### Refactors
+
+* **plugin:** move result filtering out of resolveClaim ([deec936](https://github.com/jacaudi/usb-dra/commit/deec9369431d943eed5d7891e141adaa7cb00a9c))
+
+
+### Dependencies
+
+* **renovate:** upgrading common from 5.3.0 to 5.4.0 ([b0a0f8d](https://github.com/jacaudi/usb-dra/commit/b0a0f8d110b4c8de39b1d2de7f5e3cf4851e8498))
+* **renovate:** upgrading GitHub Actions ([cb4fe57](https://github.com/jacaudi/usb-dra/commit/cb4fe57b8a00c485879fb632811f122a1935f64b))
+
+
+### Documentation
+
+* document DeviceNodeConfig for non-root pods ([9a04589](https://github.com/jacaudi/usb-dra/commit/9a04589a395390546ae773025368e5c0454ffb0b)), closes [#34](https://github.com/jacaudi/usb-dra/issues/34)
+* **examples:** show a NoSchedule toleration for the non-root tty check ([9349fa2](https://github.com/jacaudi/usb-dra/commit/9349fa2c20db19e6a45afa68b5e44bba713f169e)), closes [#34](https://github.com/jacaudi/usb-dra/issues/34)
+* **plans:** CDI device node ownership implementation plan ([a24b791](https://github.com/jacaudi/usb-dra/commit/a24b7919e5d8bf33fece369b389597d472691928))
+
 ## [0.1.1](https://github.com/jacaudi/usb-dra/compare/v0.1.0...v0.1.1) (2026-11-21)
 
 
