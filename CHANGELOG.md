@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/jacaudi/usb-dra/compare/v0.2.0...v0.2.1) (2026-12-18)
+
+
+### Dependencies
+
+* **renovate:** upgrading googleapis/release-please-action from v5.0.2 to v5.0.3 ([#39](https://github.com/jacaudi/usb-dra/issues/39)) ([226a42e](https://github.com/jacaudi/usb-dra/commit/226a42e5eca45b51d3d4d6c049b78441ff21c633))
+
 ## [0.2.0](https://github.com/jacaudi/usb-dra/compare/v0.1.1...v0.2.0) (2026-12-14)
 
 
